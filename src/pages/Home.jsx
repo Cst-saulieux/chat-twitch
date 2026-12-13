@@ -31,6 +31,65 @@ function canvasToBlob(canvas, type, quality) {
   return new Promise((resolve) => canvas.toBlob(resolve, type, quality))
 }
 
+/** Recadre la zone (sx, sy, size) de l'image et la réduit par paliers successifs. */
+function cropAndResize(img, sx, sy, size, target) {
+  let source = img
+  let srcX = sx
+  let srcY = sy
+  let srcSize = size
+
+  while (srcSize / 2 > target) {
+    const nextSize = Math.max(target, Math.round(srcSize / 2))
+    const step = document.createElement('canvas')
+    step.width = nextSize
+    step.height = nextSize
+    const stepCtx = step.getContext('2d')
+    stepCtx.imageSmoothingEnabled = true
+    stepCtx.imageSmoothingQuality = 'high'
+    stepCtx.drawImage(source, srcX, srcY, srcSize, srcSize, 0, 0, nextSize, nextSize)
+    source = step
+    srcX = 0
+    srcY = 0
+    srcSize = nextSize
+  }
+
+  const out = document.createElement('canvas')
+  out.width = target
+  out.height = target
+  const ctx = out.getContext('2d')
+  ctx.imageSmoothingEnabled = true
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(source, srcX, srcY, srcSize, srcSize, 0, 0, target, target)
+  return out
+}
+
+/** Renforcement de netteté léger (amount = 0 pour désactiver). */
+function sharpen(canvas, amount = 0.25) {
+  if (!amount) return
+  const ctx = canvas.getContext('2d')
+  const { width: w, height: h } = canvas
+  const src = ctx.getImageData(0, 0, w, h)
+  const dst = ctx.createImageData(w, h)
+  const s = src.data
+  const d = dst.data
+
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4
+      for (let c = 0; c < 3; c++) {
+        const up = s[(Math.max(y - 1, 0) * w + x) * 4 + c]
+        const down = s[(Math.min(y + 1, h - 1) * w + x) * 4 + c]
+        const left = s[(y * w + Math.max(x - 1, 0)) * 4 + c]
+        const right = s[(y * w + Math.min(x + 1, w - 1)) * 4 + c]
+        const value = s[i + c] * (1 + 4 * amount) - amount * (up + down + left + right)
+        d[i + c] = value < 0 ? 0 : value > 255 ? 255 : value
+      }
+      d[i + 3] = s[i + 3]
+    }
+  }
+  ctx.putImageData(dst, 0, 0)
+}
+
 // ---------------------------------------------------------------------
 // Composant de recadrage (glisser pour déplacer, curseur pour zoomer)
 // ---------------------------------------------------------------------
@@ -102,25 +161,21 @@ function AvatarCropper({ file, busy, onCancel, onConfirm }) {
     dragRef.current = null
   }
 
-  async function handleConfirm() {
+    async function handleConfirm() {
     const img = imgRef.current
     if (!img || !natural) return
 
-    const canvas = document.createElement('canvas')
-    canvas.width = OUTPUT_SIZE
-    canvas.height = OUTPUT_SIZE
-    const ctx = canvas.getContext('2d')
-    ctx.imageSmoothingQuality = 'high'
-
-    // Zone de l'image source visible dans le cadre
+    // Zone de l'image d'origine visible dans le cadre
     const sx = -offset.x / scale
     const sy = -offset.y / scale
     const size = FRAME / scale
-    ctx.drawImage(img, sx, sy, size, size, 0, 0, OUTPUT_SIZE, OUTPUT_SIZE)
 
-    let blob = await canvasToBlob(canvas, 'image/webp', 0.9)
+    const canvas = cropAndResize(img, sx, sy, size, OUTPUT_SIZE)
+    sharpen(canvas, 0.25)
+
+    let blob = await canvasToBlob(canvas, 'image/webp', 0.95)
     if (!blob || !ALLOWED_MIME_TYPES.includes(blob.type)) {
-      blob = await canvasToBlob(canvas, 'image/jpeg', 0.9)
+      blob = await canvasToBlob(canvas, 'image/jpeg', 0.95)
     }
     if (blob) onConfirm(blob)
   }
