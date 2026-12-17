@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { supabase, signInWithTwitch, signOut, getAvatarPublicUrl } from '../lib/supabase.js'
 import { useStaffRole } from '../hooks/useStaffRole.js'
+import TitlesManager from '../components/moderation/TitlesManager.jsx'
 
 const AVATAR_SELECT =
   'id, user_id, twitch_login, image_path, status, is_active, rejection_reason, reviewed_at, created_at, ' +
@@ -427,6 +428,7 @@ export default function Admin() {
     { key: 'pending', label: 'À valider', count: pending.length },
     { key: 'approved', label: 'Validés', count: approved.length },
     { key: 'moderators', label: 'Modérateurs', count: moderators.length },
+    { key: 'titles', label: 'Titres', count: null },
   ]
 
   return (
@@ -479,15 +481,17 @@ export default function Admin() {
               }`}
             >
               {t.label}
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs ${
-                  t.key === 'pending' && t.count > 0
-                    ? 'bg-amber-500/20 text-amber-200'
-                    : 'bg-neutral-800 text-neutral-400'
-                }`}
-              >
-                {t.count}
-              </span>
+              {t.count !== null && (
+                <span
+                  className={`rounded-full px-2 py-0.5 text-xs ${
+                    t.key === 'pending' && t.count > 0
+                      ? 'bg-amber-500/20 text-amber-200'
+                      : 'bg-neutral-800 text-neutral-400'
+                  }`}
+                >
+                  {t.count}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -548,6 +552,8 @@ export default function Admin() {
                 onMessage={setMessage}
               />
             )}
+
+            {tab === 'titles' && <TitlesManager />}
           </>
         )}
       </div>
