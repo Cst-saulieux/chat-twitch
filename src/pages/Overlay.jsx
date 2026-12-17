@@ -15,7 +15,7 @@ const TRACKED_BADGES = ['broadcaster', 'moderator', 'vip', 'subscriber']
 const MAX_STORED_MESSAGES = 50
 const FADE_OUT_MS = 400
 const SETTINGS_REFRESH_MS = 30_000 // relit les réglages (Personnaliser) toutes les 30 s
-const AVATARS_RESYNC_MS = 60_000 // resynchronise les avatars validés toutes les 60 s
+const AVATARS_RESYNC_MS = 60_000 // resynchronise les avatars validés et titres toutes les 60 s
 const TWITCH_AVATAR_TTL_MS = 24 * 60 * 60 * 1000
 const TWITCH_AVATAR_RETRY_MS = 10 * 60 * 1000
 const TWITCH_AVATAR_CACHE_KEY = 'figurine-overlay:twitch-avatars:v1'
@@ -94,6 +94,7 @@ export default function Overlay() {
   const [errorText, setErrorText] = useState('')
   const [messages, setMessages] = useState([])
   const [approved, setApproved] = useState({}) // { login: { id, path } }
+  const [titles, setTitles] = useState({}) // { login: { label, color, bg_color } }
   const [twitchAvatars, setTwitchAvatars] = useState(readTwitchAvatarCache) // { login: { url, ts } }
 
   const settingsRef = useRef(settings)
@@ -224,6 +225,41 @@ export default function Overlay() {
       supabase.removeChannel(realtime)
     }
   }, [syncApproved])
+
+  // ---------- Titres personnalisés : chargement + Realtime ----------
+  const syncTitles = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('viewer_titles')
+      .select('twitch_login, title:custom_titles(label, color, bg_color)')
+    if (error) {
+      console.warn('[overlay] lecture des titres impossible :', error.message)
+      return
+    }
+    const next = {}
+    for (const row of data ?? []) {
+      const login = row.twitch_login?.toLowerCase()
+      if (login && row.title?.label) next[login] = row.title
+    }
+    setTitles(next)
+  }, [])
+
+  useEffect(() => {
+    syncTitles()
+    const timer = setInterval(syncTitles, AVATARS_RESYNC_MS)
+
+    const realtime = supabase
+      .channel('overlay-titles')
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'viewer_titles' }, () => syncTitles())
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'custom_titles' }, () => syncTitles())
+      .subscribe((state) => {
+        if (state === 'SUBSCRIBED') syncTitles()
+      })
+
+    return () => {
+      clearInterval(timer)
+      supabase.removeChannel(realtime)
+    }
+  }, [syncTitles])
 
   // ---------- Avatars Twitch par défaut (file d'attente + cache local) ----------
   useEffect(() => {
@@ -396,6 +432,7 @@ export default function Overlay() {
               name: m.name,
               color: m.color,
               badges: m.badges,
+              title: titles[m.login] ?? null,
               text: m.text,
               avatar: resolveAvatar(m.login),
             }}
