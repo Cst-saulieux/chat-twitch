@@ -108,7 +108,8 @@ function hashString(str) {
 }
 
 /**
- * message  : { id, name, color?, badges?: string[], text, avatar?: { url | emoji | initial, bg } | null }
+ * message  : { id, name, color?, badges?: string[], text, avatar?: { url | emoji | initial, bg } | null,
+ *              title?: { label, color, bg_color } | null }
  * settings : réglages normalisés (voir normalizeSettings)
  *
  * Style "tache de peinture" : theme.messageStyle === 'paint'
@@ -267,6 +268,38 @@ export default function ChatMessage({ message, settings, animate = true }) {
   )
 }
 
+function MessageTitle({ title }) {
+  const label = typeof title?.label === 'string' ? title.label.trim() : ''
+  if (!label) return null
+
+  const hasBg = Boolean(title.bg_color)
+  const color = title.color || (hasBg ? '#ffffff' : '#e5e7eb')
+
+  return (
+    <div style={{ marginTop: 2, marginBottom: 2, lineHeight: 1 }}>
+      <span
+        style={{
+          display: 'inline-block',
+          maxWidth: '100%',
+          boxSizing: 'border-box',
+          fontSize: '0.62em',
+          fontWeight: 600,
+          lineHeight: 1.25,
+          letterSpacing: 0.3,
+          color,
+          background: hasBg ? title.bg_color : 'transparent',
+          padding: hasBg ? '1px 6px' : 0,
+          borderRadius: hasBg ? 6 : 0,
+          overflowWrap: 'anywhere',
+          textShadow: hasBg ? 'none' : '0 1px 2px rgba(0,0,0,0.6)',
+        }}
+      >
+        {label}
+      </span>
+    </div>
+  )
+}
+
 function MessageBody({ message, settings, nameColor }) {
   return (
     <div style={{ minWidth: 0 }}>
@@ -292,6 +325,7 @@ function MessageBody({ message, settings, nameColor }) {
           )}
         <span style={{ color: nameColor, fontWeight: 700 }}>{message.name}</span>
       </div>
+      <MessageTitle title={message.title} />
       <div style={{ overflowWrap: 'anywhere' }}>{message.text}</div>
     </div>
   )
