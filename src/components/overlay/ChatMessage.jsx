@@ -325,7 +325,26 @@ function MessageBody({ message, settings, nameColor }) {
           )}
         <span style={{ color: nameColor, fontWeight: 700 }}>{message.name}</span>
       </div>
-      <MessageTitle title={message.title} />
+
+      {message.title?.label && (
+        <div style={{ marginTop: 2, marginBottom: 2 }}>
+          <span
+            style={{
+              display: 'inline-block',
+              fontSize: '0.62em',
+              fontWeight: 600,
+              lineHeight: 1.2,
+              padding: message.title.bg_color ? '1px 6px' : 0,
+              borderRadius: message.title.bg_color ? 999 : 0,
+              color: message.title.color ?? '#fff',
+              background: message.title.bg_color ?? 'transparent',
+            }}
+          >
+            {message.title.label}
+          </span>
+        </div>
+      )}
+
       <div style={{ overflowWrap: 'anywhere' }}>{message.text}</div>
     </div>
   )
